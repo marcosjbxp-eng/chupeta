@@ -1,36 +1,59 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import Player from "./Player";
 import Icon from "./Icons";
+import { movieEmbedUrl, episodeEmbedUrl } from "@/lib/embedmovies";
 
-export default function TitleView({ title }) {
-  const isSeries = title.type === "SERIES";
-  const seasons = useMemo(() => {
-    if (!isSeries) return [];
-    return [...new Set(title.episodes.map((e) => e.season))].sort((a, b) => a - b);
-  }, [title, isSeries]);
+export default function TitleView({ title, type, initialSeason, initialEpisodes = [] }) {
+  const isSeries = type === "tv";
+  const seasons = title.seasonList || [];
 
-  const [activeSeason, setActiveSeason] = useState(seasons[0] || 1);
-  const [playing, setPlaying] = useState(null); // {src, label}
+  const [activeSeason, setActiveSeason] = useState(initialSeason || 1);
+  const [episodes, setEpisodes] = useState(initialEpisodes);
+  const [loadingEps, setLoadingEps] = useState(false);
+  const [playing, setPlaying] = useState(null);
 
-  const seasonEpisodes = title.episodes.filter((e) => e.season === activeSeason);
+  useEffect(() => {
+    if (!isSeries) return;
+    if (activeSeason === initialSeason) {
+      setEpisodes(initialEpisodes);
+      return;
+    }
+    let cancelled = false;
+    setLoadingEps(true);
+    fetch(`/api/tmdb/season?tv=${title.id}&season=${activeSeason}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled) setEpisodes(data.episodes || []);
+      })
+      .finally(() => !cancelled && setLoadingEps(false));
+    return () => { cancelled = true; };
+  }, [activeSeason, title.id, isSeries, initialSeason, initialEpisodes]);
 
   function playMovie() {
-    if (title.streamUrl) setPlaying({ src: title.streamUrl, label: title.title });
+    setPlaying({ src: movieEmbedUrl(title.id), label: title.title });
   }
   function playEpisode(ep) {
-    setPlaying({ src: ep.streamUrl, label: `${title.title} — T${ep.season}:E${ep.number}` });
+    setPlaying({
+      src: episodeEmbedUrl(title.id, ep.season, ep.number),
+      label: `${title.title} — T${ep.season}:E${ep.number}`,
+    });
   }
 
   return (
     <>
       {playing ? (
         <div style={{ marginBottom: "1.5rem" }}>
-          <Player src={playing.src} poster={title.backdropUrl} title={playing.label} />
-          <p className="muted" style={{ marginTop: "0.75rem" }}>
-            Reproduzindo: <strong>{playing.label}</strong>
-          </p>
+          <Player src={playing.src} title={playing.label} />
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "0.75rem", gap: "1rem", flexWrap: "wrap" }}>
+            <p className="muted">
+              Reproduzindo: <strong>{playing.label}</strong>
+            </p>
+            <button className="btn btn-ghost" onClick={() => setPlaying(null)}>
+              <Icon name="close" size={18} /> Fechar player
+            </button>
+          </div>
         </div>
       ) : (
         <section className="hero detail-hero">
@@ -46,23 +69,23 @@ export default function TitleView({ title }) {
             <h1 className="hero-title">{title.title}</h1>
             <div className="hero-meta">
               {title.year && <span>{title.year}</span>}
-              {title.rating && (
+              {title.rating ? (
                 <span className="card-rating">
                   <Icon name="star" size={16} /> {title.rating.toFixed(1)}
                 </span>
-              )}
-              {isSeries && <span>{seasons.length} temporada(s)</span>}
+              ) : null}
+              {isSeries && seasons.length > 0 && <span>{seasons.length} temporada(s)</span>}
             </div>
             <p className="hero-desc">{title.description}</p>
             <div className="hero-actions">
               {isSeries ? (
-                seasonEpisodes[0] && (
-                  <button className="btn btn-primary" onClick={() => playEpisode(seasonEpisodes[0])}>
-                    <Icon name="play" size={20} /> Assistir T{activeSeason}:E{seasonEpisodes[0].number}
+                episodes[0] && (
+                  <button className="btn btn-primary" onClick={() => playEpisode(episodes[0])}>
+                    <Icon name="play" size={20} /> Assistir T{activeSeason}:E{episodes[0].number}
                   </button>
                 )
               ) : (
-                <button className="btn btn-primary" onClick={playMovie} disabled={!title.streamUrl}>
+                <button className="btn btn-primary" onClick={playMovie}>
                   <Icon name="play" size={20} /> Assistir agora
                 </button>
               )}
@@ -78,27 +101,32 @@ export default function TitleView({ title }) {
             <div className="season-tabs">
               {seasons.map((s) => (
                 <button
-                  key={s}
-                  className={`season-tab ${s === activeSeason ? "active" : ""}`}
-                  onClick={() => setActiveSeason(s)}
+                  key={s.number}
+                  className={`season-tab ${s.number === activeSeason ? "active" : ""}`}
+                  onClick={() => setActiveSeason(s.number)}
                 >
-                  Temporada {s}
+                  {s.name || `Temporada ${s.number}`}
                 </button>
               ))}
             </div>
           )}
-          <div className="episodes">
-            {seasonEpisodes.map((ep) => (
-              <button key={ep.id} className="episode" onClick={() => playEpisode(ep)}>
-                <span className="episode-num">{ep.number}</span>
-                <span className="episode-body">
-                  <strong>{ep.name}</strong>
-                  <span>{ep.description}{ep.duration ? ` · ${ep.duration} min` : ""}</span>
-                </span>
-                <Icon name="playCircle" size={26} />
-              </button>
-            ))}
-          </div>
+          {loadingEps ? (
+            <p className="muted">Carregando episódios...</p>
+          ) : (
+            <div className="episodes">
+              {episodes.map((ep) => (
+                <button key={ep.id} className="episode" onClick={() => playEpisode(ep)}>
+                  <span className="episode-num">{ep.number}</span>
+                  <span className="episode-body">
+                    <strong>{ep.name}</strong>
+                    <span>{ep.description}{ep.duration ? ` · ${ep.duration} min` : ""}</span>
+                  </span>
+                  <Icon name="playCircle" size={26} />
+                </button>
+              ))}
+              {episodes.length === 0 && <p className="muted">Nenhum episódio nesta temporada.</p>}
+            </div>
+          )}
         </section>
       )}
     </>

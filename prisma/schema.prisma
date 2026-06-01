@@ -89,21 +89,9 @@ model Subscription {
   updatedAt        DateTime  @updatedAt
 }
 
-model Channel {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  logoUrl     String?
-  streamUrl   String
-  category    String?
-  order       Int      @default(0)
-  isLive      Boolean  @default(true)
-  xtreamId    String?  @unique  // Xtream stream_id for provider sync
-  createdAt   DateTime @default(now())
-}
-
 model Title {
   id          String      @id @default(cuid())
+  tmdbId      Int         @unique
   type        TitleType
   title       String
   description String?
@@ -112,10 +100,7 @@ model Title {
   year        Int?
   genre       String?
   rating      Float?
-  streamUrl   String?
-  trailerUrl  String?
   featured    Boolean     @default(false)
-  xtreamId    String?     @unique  // Xtream vod_id or series_id
   createdAt   DateTime    @default(now())
   episodes    Episode[]
   watchlist   Watchlist[]
@@ -129,9 +114,7 @@ model Episode {
   number      Int
   name        String
   description String?
-  streamUrl   String
   duration    Int?
-  xtreamId    String?  @unique  // Xtream episode_id
 
   @@unique([titleId, season, number])
 }

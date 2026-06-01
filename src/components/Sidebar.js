@@ -8,7 +8,6 @@ import Icon from "./Icons";
 
 const NAV = [
   { href: "/home", label: "Início", icon: "home" },
-  { href: "/live", label: "Ao Vivo", icon: "live", pro: true },
   { href: "/movies", label: "Filmes", icon: "movie" },
   { href: "/series", label: "Séries", icon: "series" },
   { href: "/search", label: "Pesquisar", icon: "search" },
@@ -67,16 +66,6 @@ export default function Sidebar({ user }) {
             </Link>
           )}
         </nav>
-
-        {!isActive && (
-          <Link href="/subscribe" className="upsell">
-            <Icon name="crown" size={20} />
-            <div>
-              <strong>Seja Premium</strong>
-              <span>Desbloqueie o Ao Vivo</span>
-            </div>
-          </Link>
-        )}
 
         <div className="sidebar-foot">
           <Link href="/profile" className="side-user">

@@ -1,76 +1,49 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Hls from "hls.js";
-import Icon from "./Icons";
+import { useRef, useEffect } from "react";
 
-export default function Player({ src, poster, title, autoPlay = true }) {
-  const videoRef = useRef(null);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function Player({ src, title }) {
+  const containerRef = useRef(null);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !src) return;
-    let hls;
-    setError(null);
-    setLoading(true);
+    const container = containerRef.current;
+    if (!container || !src) return;
 
-    const onReady = () => setLoading(false);
-    video.addEventListener("loadeddata", onReady);
+    container.innerHTML = "";
+    const iframe = document.createElement("iframe");
+    iframe.src = src;
+    iframe.setAttribute("allowfullscreen", "true");
+    iframe.setAttribute("frameborder", "0");
+    iframe.setAttribute(
+      "sandbox",
+      "allow-scripts allow-same-origin allow-forms"
+    );
+    iframe.style.cssText =
+      "width:100%;height:100%;border:none;position:absolute;top:0;left:0";
+    iframe.title = title || "Player";
+    container.appendChild(iframe);
 
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      // Native HLS (Safari)
-      video.src = src;
-      if (autoPlay) video.play().catch(() => {});
-    } else if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-      hls.loadSource(src);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        setLoading(false);
-        if (autoPlay) video.play().catch(() => {});
-      });
-      hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (data.fatal) {
-          setLoading(false);
-          setError("Não foi possível carregar o stream.");
-        }
-      });
-    } else {
-      setError("Seu navegador não suporta este formato de vídeo.");
-      setLoading(false);
+    function blockNav(e) {
+      if (e.target === iframe) return;
+      const link = e.target.closest?.("a[target='_blank'], a[rel*='noopener']");
+      if (link) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     }
+    document.addEventListener("click", blockNav, true);
 
     return () => {
-      video.removeEventListener("loadeddata", onReady);
-      if (hls) hls.destroy();
+      document.removeEventListener("click", blockNav, true);
     };
-  }, [src, autoPlay]);
+  }, [src, title]);
 
   return (
     <div className="player">
-      <video
-        ref={videoRef}
-        poster={poster}
-        controls
-        playsInline
-        className="player-video"
+      <div
+        ref={containerRef}
+        style={{ position: "relative", width: "100%", paddingTop: "56.25%" }}
       />
-      {loading && !error && (
-        <div className="player-overlay">
-          <div className="player-spinner" />
-        </div>
-      )}
-      {error && (
-        <div className="player-overlay">
-          <div className="player-error">
-            <Icon name="close" size={28} />
-            <p>{error}</p>
-            <span className="dim">{title}</span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

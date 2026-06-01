@@ -1,6 +1,6 @@
-import { prisma } from "@/lib/prisma";
 import MediaCard from "@/components/MediaCard";
 import Icon from "@/components/Icons";
+import { searchMulti } from "@/lib/tmdb";
 
 export const dynamic = "force-dynamic";
 
@@ -9,16 +9,8 @@ export default async function SearchPage({ searchParams }) {
 
   let results = [];
   if (q) {
-    results = await prisma.title.findMany({
-      where: {
-        OR: [
-          { title: { contains: q, mode: "insensitive" } },
-          { genre: { contains: q, mode: "insensitive" } },
-          { description: { contains: q, mode: "insensitive" } },
-        ],
-      },
-      orderBy: { rating: "desc" },
-    });
+    const data = await searchMulti(q);
+    results = data.items;
   }
 
   return (
@@ -26,7 +18,7 @@ export default async function SearchPage({ searchParams }) {
       <header className="page-header">
         <div>
           <h1 className="page-title">Pesquisar</h1>
-          <p className="page-sub">Encontre filmes e séries pelo nome, gênero ou descrição.</p>
+          <p className="page-sub">Encontre filmes e séries no catálogo do TMDb.</p>
         </div>
       </header>
 
@@ -60,7 +52,7 @@ export default async function SearchPage({ searchParams }) {
           </p>
           <div className="grid">
             {results.map((t) => (
-              <MediaCard key={t.id} title={t} />
+              <MediaCard key={`${t.mediaType}-${t.id}`} title={t} />
             ))}
           </div>
         </>
