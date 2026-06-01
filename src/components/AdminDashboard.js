@@ -30,6 +30,8 @@ export default function AdminDashboard() {
   const [channelModal, setChannelModal] = useState(null);
   const [titleModal, setTitleModal] = useState(null);
   const [epModal, setEpModal] = useState(null); // {title, episodes}
+  const [syncStatus, setSyncStatus] = useState(null);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -44,7 +46,12 @@ export default function AdminDashboard() {
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadSync = useCallback(async () => {
+    try { const s = await api("GET", "/api/admin/sync"); setSyncStatus(s); }
+    catch { setSyncStatus(null); }
+  }, []);
+
+  useEffect(() => { load(); loadSync(); }, [load, loadSync]);
 
   const movies = titles.filter((t) => t.type === "MOVIE");
   const series = titles.filter((t) => t.type === "SERIES");
@@ -86,6 +93,22 @@ export default function AdminDashboard() {
     } catch (err) { setError(err.message); }
   }
 
+  // ---- Sync IPTV ----
+  async function runSync(mode = "all") {
+    setSyncing(true);
+    setError(null);
+    try {
+      const res = await api("POST", "/api/admin/sync", { mode, maxItems: 500 });
+      setSyncStatus((prev) => ({ ...prev, lastSync: res }));
+      load();
+      loadSync();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   // ---- User actions ----
   async function updateUser(userId, patch) {
     try { await api("PATCH", "/api/admin/users", { userId, ...patch }); load(); }
@@ -99,6 +122,7 @@ export default function AdminDashboard() {
       <div className="admin-tabs">
         {[
           ["overview", "Visão geral"],
+          ["iptv", "IPTV Provider"],
           ["channels", "Canais"],
           ["catalog", "Filmes & Séries"],
           ["users", "Usuários"],
@@ -116,6 +140,84 @@ export default function AdminDashboard() {
           <Stat value={series.length} label="Séries" icon="series" />
           <Stat value={users.length} label="Usuários" icon="user" />
           <Stat value={activeSubs} label="Assinantes ativos" icon="crown" />
+        </div>
+      )}
+
+      {tab === "iptv" && (
+        <div>
+          <h2 className="section-title">Provedor IPTV</h2>
+          {syncStatus ? (
+            <div className="stat-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+              <div className="stat card-surface">
+                <div className="stat-label">Status API</div>
+                <div className="stat-value" style={{ fontSize: "var(--text-lg)" }}>
+                  <span className={`chip ${syncStatus.apiStatus === "connected" ? "active" : "inactive"}`}>
+                    {syncStatus.apiStatus === "connected" ? "Conectado" : "Bloqueado / Indisponível"}
+                  </span>
+                </div>
+              </div>
+              <div className="stat card-surface">
+                <div className="stat-label">Hosts</div>
+                <div className="stat-value" style={{ fontSize: "var(--text-sm)", wordBreak: "break-all" }}>
+                  {(syncStatus.hosts || []).join(", ") || "Não configurado"}
+                </div>
+              </div>
+              <div className="stat card-surface">
+                <div className="stat-label">M3U Fallback</div>
+                <div className="stat-value" style={{ fontSize: "var(--text-lg)" }}>
+                  <span className={`chip ${syncStatus.m3uStatus?.includes("available") ? "active" : "inactive"}`}>
+                    {syncStatus.m3uStatus || "Não testado"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="muted">Verificando conexão com o provedor...</p>
+          )}
+
+          {syncStatus?.db && (
+            <div className="stat-grid" style={{ marginTop: "var(--space-4)" }}>
+              <Stat value={syncStatus.db.channels} label="Canais (total)" icon="live" />
+              <Stat value={syncStatus.db.synced_channels} label="Canais do provedor" icon="live" />
+              <Stat value={syncStatus.db.movies} label="Filmes (total)" icon="movie" />
+              <Stat value={syncStatus.db.synced_titles} label="Títulos do provedor" icon="movie" />
+            </div>
+          )}
+
+          <div className="toolbar" style={{ marginTop: "var(--space-6)" }}>
+            <h3>Sincronizar conteúdo</h3>
+          </div>
+          <p className="muted" style={{ marginBottom: "var(--space-4)" }}>
+            Importa canais, filmes e séries do provedor IPTV para o banco de dados.
+            Se a API estiver bloqueada pelo Cloudflare, usa o fallback M3U.
+          </p>
+          <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap" }}>
+            <button className="btn btn-primary" onClick={() => runSync("all")} disabled={syncing}>
+              <Icon name="plus" size={18} /> {syncing ? "Sincronizando..." : "Sincronizar tudo"}
+            </button>
+            <button className="btn btn-ghost" onClick={() => runSync("live")} disabled={syncing}>
+              <Icon name="live" size={18} /> Só canais ao vivo
+            </button>
+            <button className="btn btn-ghost" onClick={() => runSync("movies")} disabled={syncing}>
+              <Icon name="movie" size={18} /> Só filmes
+            </button>
+            <button className="btn btn-ghost" onClick={() => runSync("series")} disabled={syncing}>
+              <Icon name="series" size={18} /> Só séries
+            </button>
+          </div>
+
+          {syncStatus?.lastSync && (
+            <div className="panel card-surface" style={{ marginTop: "var(--space-5)" }}>
+              <h3>Resultado da última sincronização</h3>
+              <div className="kv"><span>Fonte</span><strong>{syncStatus.lastSync.source}</strong></div>
+              <div className="kv"><span>Canais importados</span><strong>{syncStatus.lastSync.live}</strong></div>
+              <div className="kv"><span>Filmes importados</span><strong>{syncStatus.lastSync.movies}</strong></div>
+              <div className="kv"><span>Séries importadas</span><strong>{syncStatus.lastSync.series}</strong></div>
+              {syncStatus.lastSync.errors?.length > 0 && (
+                <div className="kv"><span>Erros</span><strong style={{ color: "var(--danger)" }}>{syncStatus.lastSync.errors.join("; ")}</strong></div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

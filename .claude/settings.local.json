@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(git --version)",
-      "WebFetch(domain:raw.githubusercontent.com)"
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(curl -s \"http://ph1.fun/player_api.php?username=067644&password=467844\")",
+      "Bash(curl -s \"http://ph1.fun/player_api.php?username=067644&password=467844&action=get_live_categories\")"
     ]
   }
 }

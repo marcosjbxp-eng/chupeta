@@ -98,6 +98,7 @@ model Channel {
   category    String?
   order       Int      @default(0)
   isLive      Boolean  @default(true)
+  xtreamId    String?  @unique  // Xtream stream_id for provider sync
   createdAt   DateTime @default(now())
 }
 
@@ -114,6 +115,7 @@ model Title {
   streamUrl   String?
   trailerUrl  String?
   featured    Boolean     @default(false)
+  xtreamId    String?     @unique  // Xtream vod_id or series_id
   createdAt   DateTime    @default(now())
   episodes    Episode[]
   watchlist   Watchlist[]
@@ -129,6 +131,7 @@ model Episode {
   description String?
   streamUrl   String
   duration    Int?
+  xtreamId    String?  @unique  // Xtream episode_id
 
   @@unique([titleId, season, number])
 }
